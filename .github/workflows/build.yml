@@ -1,47 +1,66 @@
-name: Build PoleChudes.exe
+name: Сборка PoleChudes (Windows 10/11)
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
 
-jobs:
-  build-windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
+permissions:
+  contents: write
 
-      - name: Set up Python
+jobs:
+  build:
+    name: Build & Package Portable ZIP
+    runs-on: windows-latest
+
+    steps:
+      - name: Получение исходного кода
+        uses: actions/checkout@v4
+
+      - name: Установка Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install deps
+      - name: Установка зависимостей
         run: |
           python -m pip install --upgrade pip
           pip install pygame==2.5.3 pyinstaller==6.11.1
 
-      - name: Generate sounds (first-run side effect, locally created anyway)
-        run: python -c "import main" || true
-
-      - name: Build exe
+      - name: Генерация звуков (assets/sounds/*.wav)
+        shell: pwsh
         run: |
-          pyinstaller --onefile --windowed --name PoleChudes ^
-            --add-data "assets;assets" ^
-            --exclude-module tkinter --exclude-module PyQt5 --exclude-module matplotlib ^
+          New-Item -ItemType Directory -Force -Path assets/sounds | Out-Null
+          python -c "import main"
+
+      - name: Сборка exe
+        shell: pwsh
+        run: |
+          pyinstaller --onefile --windowed --name PoleChudes `
+            --add-data "assets;assets" `
+            --exclude-module tkinter --exclude-module PyQt5 --exclude-module matplotlib `
             main.py
 
-      - name: Upload artifact
+      - name: Упаковка портативной сборки
+        shell: pwsh
+        run: |
+          $zipName = "PoleChudes-Win10-11-Portable.zip"
+          if (Test-Path $zipName) { Remove-Item $zipName -Force }
+          Compress-Archive -Path "dist/PoleChudes.exe" -DestinationPath $zipName
+
+      - name: Загрузка артефакта сборки
         uses: actions/upload-artifact@v4
         with:
-          name: PoleChudes-Windows
-          path: dist/PoleChudes.exe
+          name: PoleChudes-Win10-11-Portable
+          path: PoleChudes-Win10-11-Portable.zip
 
-      - name: Create release
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Публикация GitHub Release (по тегу v*)
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/PoleChudes.exe
+          files: PoleChudes-Win10-11-Portable.zip
           name: PoleChudes ${{ github.ref_name }}
           generate_release_notes: true
