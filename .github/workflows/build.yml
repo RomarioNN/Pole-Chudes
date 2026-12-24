@@ -1,0 +1,47 @@
+name: Build PoleChudes.exe
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install pygame==2.5.3 pyinstaller==6.11.1
+
+      - name: Generate sounds (first-run side effect, locally created anyway)
+        run: python -c "import main" || true
+
+      - name: Build exe
+        run: |
+          pyinstaller --onefile --windowed --name PoleChudes ^
+            --add-data "assets;assets" ^
+            --exclude-module tkinter --exclude-module PyQt5 --exclude-module matplotlib ^
+            main.py
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PoleChudes-Windows
+          path: dist/PoleChudes.exe
+
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/PoleChudes.exe
+          name: PoleChudes ${{ github.ref_name }}
+          generate_release_notes: true
