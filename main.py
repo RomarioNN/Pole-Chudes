@@ -42,11 +42,11 @@ SECTORS = [
 ]
 SPECIAL = {"ПЛЮС", "ШАНС", "ПРИЗ", "МИЛЛИОН", "ЗВОНОК ДРУГУ"}
 
-ACCEL = 1100.0      # разгон, град/с^2 (пока удерживается ПРОБЕЛ)
-MAX_VEL = 2000.0    # потолок скорости, град/с
-DECEL = 2.4         # плавное торможение после отпускания, 1/с (чем больше — тем короче выбег)
-STOP_VEL = 140.0    # порог скорости, ниже которого дотягиваем ровно до центра сектора
-SKIP_VEL = 240.0    # скорость короткой «докрутки» на 1-2 сектора
+ACCEL = 520.0       # разгон, град/с^2 (пока удерживается ПРОБЕЛ) — мягче
+MAX_VEL = 1150.0     # потолок скорости, град/с — ниже, чтобы выбег не был резким
+DECEL = 0.55         # плавное торможение после отпускания, 1/с — МЕДЛЕННЕЕ (было 2.4)
+STOP_VEL = 26.0      # порог, ниже которого дотягиваем ровно до центра сектора — ниже
+SKIP_VEL = 150.0     # скорость короткой «докрутки» на 1-2 сектора — мягче
 
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 FONT_HINT = ["segoeui", "arial", "verdana", "tahoma", "calibri"]
@@ -369,14 +369,21 @@ def main():
                 else:
                     target_angle = next_stop_angle(angle, raw_idx)
             if target_angle is not None:
-                # дотягиваем ровно до центра сектора (плавно)
+                # дотягиваем ровно до центра сектора (плавно, без рывка)
                 if skipping:
-                    vel = SKIP_VEL * math.exp(-2.2 * dt)
+                    vel = SKIP_VEL * math.exp(-1.6 * dt)
                     angle += vel * dt
-                remaining = target_angle - angle
-                if remaining < 0:
-                    remaining += 360.0
-                if remaining < 0.35:
+                    remaining = target_angle - angle
+                    if remaining < 0:
+                        remaining += 360.0
+                else:
+                    remaining = target_angle - angle
+                    if remaining < 0:
+                        remaining += 360.0
+                    # мягкое дотягивание: скорость пропорциональна остатку + нижняя полка
+                    step = remaining * (1.0 - math.exp(-4.2 * dt))
+                    angle += step
+                if remaining < 0.28:
                     angle = target_angle
                     vel = 0.0
                     coasting = False
@@ -394,10 +401,6 @@ def main():
                         message = "Выпало: %s." % name
                     stop_sound("spin")
                     play("ding")
-                elif not skipping:
-                    # мягкое дотягивание в обычном выбеге
-                    step = remaining * (1.0 - math.exp(-6.0 * dt))
-                    angle += step
 
         # тиканье при пересечении границы сектора (при быстром вращении — не чаще 7 раз/с)
         if (spinning or coasting) and SOUND_OK:
