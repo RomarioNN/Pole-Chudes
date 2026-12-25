@@ -223,6 +223,9 @@ class ResetButton:
         self.font_small = font_small
         self.hover = False
 
+    def hit(self, pos):
+        return self.rect.collidepoint(pos)
+
     def draw(self, surf, used_special, img=None):
         if img:
             surf.blit(img, self.rect)
