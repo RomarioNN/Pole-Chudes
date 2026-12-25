@@ -236,13 +236,13 @@ class ResetButton:
             color = (214, 64, 50)
             pygame.draw.rect(surf, color, self.rect, border_radius=18)
         label = self.font_big.render("СБРОС", True, (255, 255, 255))
-        lrect = label.get_rect(center=(self.rect.centerx, self.rect.centery - 14))
+        lrect = label.get_rect(center=(self.rect.centerx, self.rect.top - 42))
         surf.blit(label, lrect)
         hint = self.font_small.render("вернуть все сектора", True, (255, 242, 220))
-        surf.blit(hint, hint.get_rect(center=(self.rect.centerx, self.rect.centery + 26)))
+        surf.blit(hint, hint.get_rect(center=(self.rect.centerx, self.rect.top - 18)))
         n = len(used_special)
         tag = self.font_small.render("особых осталось: %d" % (5 - n), True, (255, 255, 255))
-        surf.blit(tag, tag.get_rect(center=(self.rect.centerx, self.rect.bottom + 22)))
+        surf.blit(tag, tag.get_rect(center=(self.rect.centerx, self.rect.top + 6)))
 
     # --------------------------------------------------------------------------- #
 #  Главный цикл
@@ -334,7 +334,7 @@ def main():
     last_sector_tick = -1
     tick_time = 0.0
 
-    button = ResetButton(1106, 258, 162, 196, load_font(40, bold=True), f_small)
+    button = ResetButton(1106, 330, 162, 196, load_font(40, bold=True), f_small)
 
     # --- картинки «рычаг СБРОСА» (два положения одной картинки) ---------------- #
     # switch_off.png — ручка внизу (сброс не показан), switch_on.png — ручка вверху.
