@@ -222,34 +222,24 @@ class ResetButton:
         self.font_big = font_big
         self.font_small = font_small
         self.hover = False
+        self.pressed_at = 0.0
+        self.show_off = False
 
     def hit(self, pos):
         return self.rect.collidepoint(pos)
 
-    def draw(self, surf, used_special, img=None):
+    def draw(self, surf, used_special, img_off=None, img_on=None, now=0.0):
+        img = img_off if self.show_off else img_on
         if img:
             surf.blit(img, self.rect)
-            if self.hover:
-                glow = pygame.Surface(self.rect.size, pygame.SRCALPHA)
-                glow.fill((255, 232, 140, 100))
-                surf.blit(glow, self.rect)
-                bigger = pygame.transform.smoothscale(img, (int(self.rect.w * 1.06), int(self.rect.h * 1.06)))
-                brect = bigger.get_rect(center=self.rect.center)
-                surf.blit(bigger, brect)
-            plate = pygame.Surface((self.rect.w, 104), pygame.SRCALPHA)
-            plate.fill((8, 12, 24, 165))
-            surf.blit(plate, (self.rect.x, self.rect.centery - 52))
-            pygame.draw.rect(surf, (255, 224, 160), self.rect, width=3, border_radius=16)
         else:
-            color = (214, 64, 50) if not self.hover else (242, 92, 78)
+            color = (214, 64, 50)
             pygame.draw.rect(surf, color, self.rect, border_radius=18)
-            pygame.draw.rect(surf, (255, 232, 200), self.rect, width=3, border_radius=18)
         label = self.font_big.render("СБРОС", True, (255, 255, 255))
         lrect = label.get_rect(center=(self.rect.centerx, self.rect.centery - 14))
         surf.blit(label, lrect)
         hint = self.font_small.render("вернуть все сектора", True, (255, 242, 220))
         surf.blit(hint, hint.get_rect(center=(self.rect.centerx, self.rect.centery + 26)))
-        # счётчик использованных особых секторов
         n = len(used_special)
         tag = self.font_small.render("особых осталось: %d" % (5 - n), True, (255, 255, 255))
         surf.blit(tag, tag.get_rect(center=(self.rect.centerx, self.rect.bottom + 22)))
@@ -400,6 +390,8 @@ def main():
                     stop_sound("spin")
                     play("reset")
                     message = "Сброс: все сектора снова доступны."
+                    button.show_off = True
+                    button.pressed_at = pygame.time.get_ticks() / 1000.0
 
         # --- физика --------------------------------------------------------- #
         if spinning:
@@ -512,8 +504,10 @@ def main():
             screen.blit(img_arrow, arect)
 
         # кнопка «СБРОС» справа сбоку (рычаг: switch_on/off — два положения одной картинки)
-        button.hover = button.hit(to_logical(pygame.mouse.get_pos()))
-        button.draw(screen, used_special, img_lever_on if used_special else img_lever_off)
+        now = pygame.time.get_ticks() / 1000.0
+        if button.show_off and now - button.pressed_at > 1.0:
+            button.show_off = False
+        button.draw(screen, used_special, img_lever_off, img_lever_on, now)
 
         # верхняя плашка
         title = f_title.render("ПОЛЕ ЧУДЕС", True, (255, 236, 180))
