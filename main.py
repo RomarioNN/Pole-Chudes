@@ -236,13 +236,12 @@ class ResetButton:
             color = (214, 64, 50)
             pygame.draw.rect(surf, color, self.rect, border_radius=18)
         label = self.font_big.render("СБРОС", True, (255, 255, 255))
-        lrect = label.get_rect(center=(self.rect.centerx, self.rect.top - 42))
+        lrect = label.get_rect(center=(self.rect.centerx, self.rect.bottom + 34))
         surf.blit(label, lrect)
-        hint = self.font_small.render("вернуть все сектора", True, (255, 242, 220))
-        surf.blit(hint, hint.get_rect(center=(self.rect.centerx, self.rect.top - 18)))
         n = len(used_special)
         tag = self.font_small.render("особых осталось: %d" % (5 - n), True, (255, 255, 255))
-        surf.blit(tag, tag.get_rect(center=(self.rect.centerx, self.rect.top + 6)))
+        trect = tag.get_rect(center=(self.rect.centerx, self.rect.bottom + 70))
+        surf.blit(tag, trect)
 
     # --------------------------------------------------------------------------- #
 #  Главный цикл
@@ -271,6 +270,15 @@ def main():
     f_status = load_font(30, bold=True)
     f_hint = load_font(22)
     f_small = load_font(18)
+
+    # ширина верхней плашки — по самому длинному сообщению (уже полноэкранной)
+    _status_samples = [
+        "Удерживайте ПРОБЕЛ — раскрутить",
+        "Выпало: особый сектор ЗВОНОК ДРУГУ!",
+        "Сброс: все сектора доступны.",
+    ]
+    _bar_w = max(f_status.render(s, True, (255, 255, 255)).get_width() for s in _status_samples) + 48
+    _bar_w = max(_bar_w, 280)
 
     # --- картинки ----------------------------------------------------------- #
     def load_img(name, max_w=None, max_h=None):
@@ -329,12 +337,13 @@ def main():
     stopped = True         # стоим на секторе
     target_angle = None    # угол финальной остановки
     fall_idx = None        # итоговый выпавший сектор
-    message = "Удерживайте ПРОБЕЛ — барабан раскрутится. Отпустите — остановится."
+    message = "Удерживайте ПРОБЕЛ — раскрутить"
     used_special = set()
     last_sector_tick = -1
     tick_time = 0.0
 
     button = ResetButton(1106, 330, 162, 196, load_font(40, bold=True), f_small)
+    hint_start = pygame.time.get_ticks()
 
     # --- картинки «рычаг СБРОСА» (два положения одной картинки) ---------------- #
     # switch_off.png — ручка внизу (сброс не показан), switch_on.png — ручка вверху.
@@ -389,7 +398,7 @@ def main():
                     target_angle = None
                     stop_sound("spin")
                     play("reset")
-                    message = "Сброс: все сектора снова доступны."
+                    message = "Сброс: все сектора доступны."
                     button.show_off = True
                     button.pressed_at = pygame.time.get_ticks() / 1000.0
 
@@ -465,7 +474,7 @@ def main():
                     if name in SPECIAL:
                         if name not in used_special:
                             used_special.add(name)
-                            message = "Выпало: %s! (особый сектор — больше не выпадет до сброса)" % name
+                            message = "Выпало: особый сектор %s!" % name
                         else:
                             message = "Выпало: %s." % name
                     else:
@@ -512,18 +521,19 @@ def main():
         # верхняя плашка
         title = f_title.render("ПОЛЕ ЧУДЕС", True, (255, 236, 180))
         screen.blit(title, (22, 14))
-        bar = pygame.Rect(0, 84, SCREEN_W, 52)
+        bar = pygame.Rect((SCREEN_W - _bar_w) // 2, 72, _bar_w, 52)
         pygame.draw.rect(screen, (20, 26, 44), bar)
         status = f_status.render(message, True, (255, 255, 255))
         srect = status.get_rect(center=(SCREEN_W // 2, bar.centery))
         screen.blit(status, srect)
 
-        # подсказка внизу (активация полного экрана — клавиша P, без пояснений в UI)
-        hint = f_hint.render(
-            "Удерживайте ПРОБЕЛ — раскрутить · отпустите — остановить · "
-            "«СБРОС» справа — вернуть все сектора",
-            True, (230, 230, 230))
-        screen.blit(hint, hint.get_rect(center=(SCREEN_W // 2, SCREEN_H - 10)))
+        # подсказка внизу: при запуске видна 5 секунд, затем исчезает
+        if pygame.time.get_ticks() - hint_start < 5000:
+            hint = f_hint.render(
+                "Удерживайте ПРОБЕЛ — раскрутить · отпустите — остановить · "
+                "«СБРОС» справа — вернуть все сектора",
+                True, (230, 230, 230))
+            screen.blit(hint, hint.get_rect(center=(SCREEN_W // 2, SCREEN_H - 10)))
 
         # список использованных особых секторов (справа под кнопкой уже счётчик;
         # здесь мелко под барабаном — какие именно выпали)
