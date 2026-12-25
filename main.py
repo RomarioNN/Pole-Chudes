@@ -180,14 +180,21 @@ def angle_of_sector(idx):
 
 
 def next_stop_angle(angle, idx):
-    """Ближайший угол > angle, при котором сектор idx встанет под стрелку."""
+    """Ближайший угол >= angle, при котором сектор idx встанет под стрелку."""
     base = angle_of_sector(idx)
-    turns = math.ceil((angle - base) / 360.0)
-    return base + 360.0 * turns
+    turns = math.floor((angle - base) / 360.0)
+    cand = base + 360.0 * turns
+    if cand < angle - 1e-9:
+        cand += 360.0
+    return cand
 
 
 def resolve_fall(idx, used_special):
-    """Если выпавший special уже использован — барабан уходит дальше на 1-2 сектора."""
+    """Если выпавший special уже использован — барабан уходит ДАЛЬШЕ ПО ХОДУ (по часовой).
+
+    Вращение вперёд = рост angle = индекс сектора под стрелкой УМЕНЬШАЕТСЯ
+    (sector_at(0)=13 «5», sector_at(20)=12 «10»), поэтому шаг «вперёд» — это минус.
+    """
     seen = set()
     cur = idx
     guard = 0
@@ -195,11 +202,11 @@ def resolve_fall(idx, used_special):
         name = SECTORS[cur]
         if name in SPECIAL and name in used_special:
             seen.add(cur)
-            cur = (cur + random.randint(1, 2)) % 18
+            cur = (cur - random.randint(1, 2)) % 18
             guard += 1
             continue
-        if cur in seen:  # защита от зацикливания: идём вперёд до свободного
-            cur = (cur + 1) % 18
+        if cur in seen:  # защита от зацикливания: идём вперёд по ходу до свободного
+            cur = (cur - 1) % 18
             guard += 1
             continue
         return cur
@@ -358,7 +365,10 @@ def main():
             angle += vel * dt
         elif coasting:
             vel *= math.exp(-DECEL * dt)
-            angle += vel * dt
+            # пока идёт дотягивание до цели, движением управляет блок ниже (шаг),
+            # coast-смещение не добавляется — иначе на стыке был бы скачок
+            if target_angle is None:
+                angle += vel * dt
             if vel < STOP_VEL and target_angle is None:
                 raw_idx = sector_at(angle)
                 final_idx = resolve_fall(raw_idx, used_special)
@@ -369,21 +379,48 @@ def main():
                 else:
                     target_angle = next_stop_angle(angle, raw_idx)
             if target_angle is not None:
-                # дотягиваем ровно до центра сектора (плавно, без рывка)
+                # дотягиваем ровно до центра сектора (плавно, без рывка).
+                # remaining — расстояние ВПЕРЁД по ходу вращения (0..360), цель всегда впереди;
+                # назад не ходим и при «перескоке» цели в кадре решения (coast-шага) не телепортируемся.
+                remaining = (target_angle - angle) % 360.0
+                if remaining > 350.0:
+                    remaining = 0.0
                 if skipping:
-                    vel = SKIP_VEL * math.exp(-1.6 * dt)
-                    angle += vel * dt
-                    remaining = target_angle - angle
-                    if remaining < 0:
-                        remaining += 360.0
-                else:
-                    remaining = target_angle - angle
-                    if remaining < 0:
-                        remaining += 360.0
-                    # мягкое дотягивание: скорость пропорциональна остатку + нижняя полка
-                    step = remaining * (1.0 - math.exp(-4.2 * dt))
+                    # короткая докрутка: скорость гаснет к концу; шаг неотрицательный,
+                    # ограничен 1.2 сектора и плавно стыкуется с текущей скоростью —
+                    # в момент включения докрутки не может быть скачка (рывок «полбарабана» невозможен).
+                    max_step = 1.2 * SECTOR_ANGLE
+                    smooth_cap = vel * dt * 2.0 + 1.5
+                    if remaining > 2.0:
+                        step = max(SKIP_VEL * (remaining / 40.0), 6.0) * dt
+                    else:
+                        step = remaining
+                    if step > smooth_cap:
+                        step = smooth_cap
+                    if step > max_step:
+                        step = max_step
+                    if step > remaining:
+                        step = remaining
+                    if step < 0.0:
+                        step = 0.0
                     angle += step
-                if remaining < 0.28:
+                    remaining = (target_angle - angle) % 360.0
+                    if remaining > 350.0:
+                        remaining = 0.0
+                else:
+                    # мягкое дотягивание: скорость строго пропорциональна остатку
+                    max_step = 1.2 * SECTOR_ANGLE
+                    step = remaining * (1.0 - math.exp(-4.2 * dt))
+                    if step < remaining * 0.02:
+                        step = remaining * 0.02
+                    if step > max_step:
+                        step = max_step
+                    if step < 0.0:
+                        step = 0.0
+                    angle += step
+                if remaining < 0.25:
+                    # финальная фиксация строго в центре сектора; vel обнуляем,
+                    # чтобы следующий кадр не добавил coast-смещение поверх цели
                     angle = target_angle
                     vel = 0.0
                     coasting = False
