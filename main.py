@@ -223,10 +223,24 @@ class ResetButton:
         self.font_small = font_small
         self.hover = False
 
-    def draw(self, surf, used_special):
-        color = (214, 64, 50) if not self.hover else (242, 92, 78)
-        pygame.draw.rect(surf, color, self.rect, border_radius=18)
-        pygame.draw.rect(surf, (255, 232, 200), self.rect, width=3, border_radius=18)
+    def draw(self, surf, used_special, img=None):
+        if img:
+            surf.blit(img, self.rect)
+            if self.hover:
+                glow = pygame.Surface(self.rect.size, pygame.SRCALPHA)
+                glow.fill((255, 232, 140, 100))
+                surf.blit(glow, self.rect)
+                bigger = pygame.transform.smoothscale(img, (int(self.rect.w * 1.06), int(self.rect.h * 1.06)))
+                brect = bigger.get_rect(center=self.rect.center)
+                surf.blit(bigger, brect)
+            plate = pygame.Surface((self.rect.w, 104), pygame.SRCALPHA)
+            plate.fill((8, 12, 24, 165))
+            surf.blit(plate, (self.rect.x, self.rect.centery - 52))
+            pygame.draw.rect(surf, (255, 224, 160), self.rect, width=3, border_radius=16)
+        else:
+            color = (214, 64, 50) if not self.hover else (242, 92, 78)
+            pygame.draw.rect(surf, color, self.rect, border_radius=18)
+            pygame.draw.rect(surf, (255, 232, 200), self.rect, width=3, border_radius=18)
         label = self.font_big.render("СБРОС", True, (255, 255, 255))
         lrect = label.get_rect(center=(self.rect.centerx, self.rect.centery - 14))
         surf.blit(label, lrect)
@@ -237,11 +251,7 @@ class ResetButton:
         tag = self.font_small.render("особых осталось: %d" % (5 - n), True, (255, 255, 255))
         surf.blit(tag, tag.get_rect(center=(self.rect.centerx, self.rect.bottom + 22)))
 
-    def hit(self, pos):
-        return self.rect.collidepoint(pos)
-
-
-# --------------------------------------------------------------------------- #
+    # --------------------------------------------------------------------------- #
 #  Главный цикл
 # --------------------------------------------------------------------------- #
 def main():
@@ -251,9 +261,18 @@ def main():
     except Exception:
         pass
 
-    screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
+    fullscreen = False
+    display = pygame.display.set_mode((SCREEN_W, SCREEN_H))
     pygame.display.set_caption("Поле Чудес — барабан")
+    screen = pygame.Surface((SCREEN_W, SCREEN_H)).convert_alpha()
     clock = pygame.time.Clock()
+
+    def to_logical(pos):
+        """Координаты мыши (пиксели реального окна) → логические 1280×720."""
+        dw, dh = display.get_size()
+        if dw == SCREEN_W and dh == SCREEN_H:
+            return pos
+        return (pos[0] * SCREEN_W / dw, pos[1] * SCREEN_H / dh)
 
     f_title = load_font(46, bold=True)
     f_status = load_font(30, bold=True)
@@ -324,6 +343,17 @@ def main():
 
     button = ResetButton(1106, 258, 162, 196, load_font(40, bold=True), f_small)
 
+    # --- картинки «рычаг СБРОСА» (два положения одной картинки) ---------------- #
+    # switch_off.png — ручка внизу (сброс не показан), switch_on.png — ручка вверху.
+    # Используются как рычаг кнопки СБРОС справа; полноэкранный режим — только клавиша P.
+    try:
+        img_lever_off = pygame.image.load(os.path.join(ASSETS, "switch_off.png")).convert_alpha()
+        img_lever_on = pygame.image.load(os.path.join(ASSETS, "switch_on.png")).convert_alpha()
+        img_lever_off = pygame.transform.smoothscale(img_lever_off, (button.rect.w, button.rect.h))
+        img_lever_on = pygame.transform.smoothscale(img_lever_on, (button.rect.w, button.rect.h))
+    except Exception:
+        img_lever_off = img_lever_on = None
+
     running = True
     while running:
         dt = min(clock.tick(FPS) / 1000.0, 0.05)
@@ -332,6 +362,14 @@ def main():
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
                 running = False
+            elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_p:
+                fullscreen = not fullscreen
+                display = pygame.display.set_mode(
+                    (0, 0) if fullscreen else (SCREEN_W, SCREEN_H),
+                    pygame.FULLSCREEN if fullscreen else 0)
+            elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE and fullscreen:
+                fullscreen = False
+                display = pygame.display.set_mode((SCREEN_W, SCREEN_H))
             elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_SPACE:
                 if not spinning and not coasting:
                     spinning = True
@@ -346,7 +384,8 @@ def main():
                     coasting = True
                     stop_sound("spin")
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                if button.hit(ev.pos):
+                pos = to_logical(ev.pos)
+                if button.hit(pos):
                     used_special.clear()
                     spinning = False
                     coasting = False
@@ -469,9 +508,9 @@ def main():
             arect.centery = WHEEL_POS[1]
             screen.blit(img_arrow, arect)
 
-        # кнопка «СБРОС» справа сбоку
-        button.hover = button.hit(pygame.mouse.get_pos())
-        button.draw(screen, used_special)
+        # кнопка «СБРОС» справа сбоку (рычаг: switch_on/off — два положения одной картинки)
+        button.hover = button.hit(to_logical(pygame.mouse.get_pos()))
+        button.draw(screen, used_special, img_lever_on if used_special else img_lever_off)
 
         # верхняя плашка
         title = f_title.render("ПОЛЕ ЧУДЕС", True, (255, 236, 180))
@@ -482,12 +521,12 @@ def main():
         srect = status.get_rect(center=(SCREEN_W // 2, bar.centery))
         screen.blit(status, srect)
 
-        # подсказка внизу
+        # подсказка внизу (активация полного экрана — клавиша P, без пояснений в UI)
         hint = f_hint.render(
             "Удерживайте ПРОБЕЛ — раскрутить · отпустите — остановить · "
             "«СБРОС» справа — вернуть все сектора",
             True, (230, 230, 230))
-        screen.blit(hint, hint.get_rect(center=(SCREEN_W // 2, SCREEN_H - 26)))
+        screen.blit(hint, hint.get_rect(center=(SCREEN_W // 2, SCREEN_H - 10)))
 
         # список использованных особых секторов (справа под кнопкой уже счётчик;
         # здесь мелко под барабаном — какие именно выпали)
@@ -496,6 +535,10 @@ def main():
             mark = f_small.render("Уже выпали (до сброса): %s" % names, True, (242, 200, 120))
             screen.blit(mark, mark.get_rect(center=(WHEEL_POS[0], SCREEN_H - 60)))
 
+        if display.get_size() != (SCREEN_W, SCREEN_H):
+            display.blit(pygame.transform.smoothscale(screen, display.get_size()), (0, 0))
+        else:
+            display.blit(screen, (0, 0))
         pygame.display.flip()
 
     pygame.quit()
