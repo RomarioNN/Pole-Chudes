@@ -443,6 +443,46 @@ def draw_power_bar(surf, ratio):
             col = (245, 85, 70)
         pygame.draw.rect(surf, col, pygame.Rect(bx, by, fill_w, bh), border_radius=7)
 
+def draw_bell_icon(surf, rect, muted=False, hover=False):
+    """Компактная кнопка-колокольчик в правом верхнем углу."""
+    bg_surf = pygame.Surface(rect.size, pygame.SRCALPHA)
+    if muted:
+        bg_col = (135, 42, 42, 210 if hover else 175)
+        border_col = (255, 130, 120, 180 if hover else 120)
+        icon_col = (255, 195, 185)
+    else:
+        bg_col = (26, 36, 62, 215 if hover else 175)
+        border_col = (255, 226, 150, 200 if hover else 125)
+        icon_col = (255, 232, 160)
+    pygame.draw.rect(bg_surf, bg_col, bg_surf.get_rect(), border_radius=12)
+    pygame.draw.rect(bg_surf, border_col, bg_surf.get_rect(), width=1, border_radius=12)
+    surf.blit(bg_surf, rect.topleft)
+
+    cx, cy = rect.centerx, rect.centery
+    # Петелька сверху
+    pygame.draw.circle(surf, icon_col, (cx, cy - 11), 3, width=2)
+    # Купол колокольчика
+    dome = pygame.Rect(cx - 8, cy - 9, 16, 15)
+    pygame.draw.ellipse(surf, icon_col, dome)
+    # Расширенная нижняя часть
+    flared = [
+        (cx - 8, cy - 1),
+        (cx + 8, cy - 1),
+        (cx + 12, cy + 7),
+        (cx - 12, cy + 7),
+    ]
+    pygame.draw.polygon(surf, icon_col, flared)
+    # Нижний ободок
+    pygame.draw.line(surf, icon_col, (cx - 13, cy + 7), (cx + 13, cy + 7), 2)
+    # Язычок
+    pygame.draw.circle(surf, icon_col, (cx, cy + 10), 3)
+
+    if muted:
+        # Диагональная перечёркивающая линия
+        pygame.draw.line(surf, (45, 12, 12), (cx - 13, cy - 12), (cx + 13, cy + 12), 5)
+        pygame.draw.line(surf, (255, 105, 95), (cx - 13, cy - 12), (cx + 13, cy + 12), 3)
+
+
 
 # --------------------------------------------------------------------------- #
 #  Главный цикл
@@ -457,6 +497,14 @@ def main():
     fullscreen = False
     display = pygame.display.set_mode((SCREEN_W, SCREEN_H))
     pygame.display.set_caption("Поле Чудес — барабан")
+    try:
+        _icon_path = os.path.join(ASSETS, "icon.png")
+        if not os.path.exists(_icon_path):
+            _icon_path = os.path.join(ASSETS, "icon.ico")
+        if os.path.exists(_icon_path):
+            pygame.display.set_icon(pygame.image.load(_icon_path).convert_alpha())
+    except Exception:
+        pass
     screen = pygame.Surface((SCREEN_W, SCREEN_H)).convert_alpha()
     clock = pygame.time.Clock()
 
@@ -473,19 +521,13 @@ def main():
         dy = pos[1] - WHEEL_POS[1]
         return dx * dx + dy * dy <= WHEEL_R * WHEEL_R
 
-    f_title = load_font(46, bold=True)
     f_status = load_font(28, bold=True)
     f_banner = load_font(54, bold=True)
     f_hint = load_font(20)
     f_small = load_font(18)
 
-    _status_samples = [
-        "Удерживайте ПРОБЕЛ или ЛКМ — раскрутить",
-        "Выпало: особый сектор ЗВОНОК ДРУГУ!",
-        "Сброс: все сектора снова доступны.",
-    ]
-    _bar_w = max(f_status.render(s, True, (255, 255, 255)).get_width() for s in _status_samples) + 56
-    _bar_w = max(_bar_w, 340)
+    # ширина верхней плашки — вплотную по самому длинному сообщению
+    _bar_w = f_status.render("Выпало: особый сектор ЗВОНОК ДРУГУ!", True, (255, 255, 255)).get_width() + 28
 
     # --- картинки ----------------------------------------------------------- #
     img_fon = load_asset_image(["fon.jpg", "fon.png"], exact_size=(SCREEN_W, SCREEN_H))
@@ -496,7 +538,7 @@ def main():
     img_lever_off = load_asset_image("switch_off.png", exact_size=(button.rect.w, button.rect.h))
     img_lever_on = load_asset_image("switch_on.png", exact_size=(button.rect.w, button.rect.h))
 
-    mute_rect = pygame.Rect(SCREEN_W - 148, 22, 126, 36)
+    mute_rect = pygame.Rect(SCREEN_W - 56, 12, 44, 44)
 
     # --- звук --------------------------------------------------------------- #
     sound_files = ensure_sounds()
@@ -566,6 +608,8 @@ def main():
     flash_until = 0.0
     shake_until = 0.0
 
+    sound_toast_text = ""
+    sound_toast_until = 0.0
     hint_until = pygame.time.get_ticks() / 1000.0 + 6.0
     current_cursor = None
 
@@ -591,6 +635,8 @@ def main():
                 muted = not muted
                 if muted:
                     stop_sound("spin")
+                sound_toast_text = "Звук выключен" if muted else "Звук включён"
+                sound_toast_until = now + 1.8
             elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_h:
                 hint_until = 0.0 if now < hint_until else now + 6.0
             elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_SPACE:
@@ -603,6 +649,8 @@ def main():
                     muted = not muted
                     if muted:
                         stop_sound("spin")
+                    sound_toast_text = "Звук выключен" if muted else "Звук включён"
+                    sound_toast_until = now + 1.8
                 elif button.hit(pos):
                     if now < button.confirm_until:
                         used_special.clear()
@@ -757,10 +805,7 @@ def main():
             button.show_off = False
         button.draw(screen, used_special, img_lever_off, img_lever_on, now)
 
-        # верхняя полупрозрачная плашка
-        title = f_title.render("ПОЛЕ ЧУДЕС", True, (255, 236, 180))
-        screen.blit(title, (22, 14))
-
+        # верхняя полупрозрачная плашка (строго по ширине самого длинного сообщения)
         bar = pygame.Rect((SCREEN_W - _bar_w) // 2, 68, _bar_w, 50)
         bar_surf = pygame.Surface(bar.size, pygame.SRCALPHA)
         pygame.draw.rect(bar_surf, (18, 24, 44, 215), bar_surf.get_rect(), border_radius=14)
@@ -769,14 +814,19 @@ def main():
         status = f_status.render(message, True, (255, 255, 255))
         screen.blit(status, status.get_rect(center=(SCREEN_W // 2, bar.centery)))
 
-        # кнопка звука (M) в правом верхнем углу
-        mute_surf = pygame.Surface(mute_rect.size, pygame.SRCALPHA)
-        mute_bg = (140, 48, 48, 200) if muted else (22, 32, 54, 195)
-        pygame.draw.rect(mute_surf, mute_bg, mute_surf.get_rect(), border_radius=10)
-        pygame.draw.rect(mute_surf, (255, 226, 150, 110), mute_surf.get_rect(), width=1, border_radius=10)
-        screen.blit(mute_surf, mute_rect.topleft)
-        m_label = f_small.render("Звук: ВЫКЛ" if muted else "Звук: ВКЛ", True, (255, 255, 255))
-        screen.blit(m_label, m_label.get_rect(center=mute_rect.center))
+        # иконка колокольчика (звук вкл/выкл) в самом правом верхнем углу
+        draw_bell_icon(screen, mute_rect, muted=muted, hover=mute_rect.collidepoint(mpos))
+        if now < sound_toast_until and sound_toast_text:
+            rem = sound_toast_until - now
+            t_alpha = int(255 * min(1.0, rem / 0.45))
+            t_surf = f_small.render(sound_toast_text, True, (255, 240, 200))
+            t_box = pygame.Surface((t_surf.get_width() + 20, t_surf.get_height() + 10), pygame.SRCALPHA)
+            pygame.draw.rect(t_box, (18, 24, 44, int(t_alpha * 0.85)), t_box.get_rect(), border_radius=8)
+            pygame.draw.rect(t_box, (255, 224, 140, int(t_alpha * 0.6)), t_box.get_rect(), width=1, border_radius=8)
+            t_surf.set_alpha(t_alpha)
+            t_box.blit(t_surf, (10, 5))
+            t_rect = t_box.get_rect(topright=(mute_rect.right, mute_rect.bottom + 8))
+            screen.blit(t_box, t_rect)
 
         # шкала силы раскрутки (во время удержания ПРОБЕЛа / ЛКМ)
         if spinning:
@@ -806,11 +856,28 @@ def main():
             box.blit(b_surf, (pad_x, pad_y))
             screen.blit(box, box.get_rect(center=WHEEL_POS))
 
-        # список использованных особых секторов
+        # список использованных особых секторов — под «особых осталось» справа с отступом
         if used_special:
-            names = ", ".join(sorted(used_special, key=lambda s: SECTORS.index(s) if s in SECTORS else 99))
-            mark = f_small.render("Уже выпали (до сброса): %s" % names, True, (242, 200, 120))
-            screen.blit(mark, mark.get_rect(center=(WHEEL_POS[0], SCREEN_H - 52)))
+            ordered = sorted(used_special, key=lambda s: SECTORS.index(s) if s in SECTORS else 99)
+            cx = button.rect.centerx
+            max_line_w = min((SCREEN_W - cx - 10) * 2, (cx - (WHEEL_POS[0] + WHEEL_R + 18)) * 2)
+            max_line_w = max(160, max_line_w)
+            lines = []
+            cur_line = "Уже выпали:"
+            for item in ordered:
+                sep = " " if cur_line.endswith(":") else ", "
+                cand = cur_line + sep + item
+                if f_small.render(cand, True, (242, 200, 120)).get_width() <= max_line_w:
+                    cur_line = cand
+                else:
+                    lines.append(cur_line)
+                    cur_line = item
+            lines.append(cur_line)
+            y_pos = button.rect.bottom + 102
+            for ln in lines:
+                mark = f_small.render(ln, True, (242, 200, 120))
+                screen.blit(mark, mark.get_rect(center=(cx, y_pos)))
+                y_pos += mark.get_height() + 4
 
         # подсказка внизу (показывается при старте 6 с или по клавише H)
         if now < hint_until:
