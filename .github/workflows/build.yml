@@ -40,6 +40,7 @@ jobs:
         shell: pwsh
         run: |
           pyinstaller --onefile --windowed --name PoleChudes `
+            --icon "assets/icon.ico" `
             --add-data "assets;assets" `
             --exclude-module tkinter --exclude-module PyQt5 --exclude-module matplotlib `
             main.py
