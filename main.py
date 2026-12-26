@@ -47,8 +47,10 @@ SECTORS = [
 ]
 SPECIAL = {"ПЛЮС", "ШАНС", "ПРИЗ", "МИЛЛИОН", "ЗВОНОК ДРУГУ"}
 
-ACCEL = 520.0               # разгон, град/с^2 (пока удерживается ПРОБЕЛ/ЛКМ)
-MAX_VEL = 1150.0            # потолок скорости, град/с
+CHARGE_RATE = 0.72          # скорость набора силы при удержании (0→1 примерно за 1.4 с)
+MIN_LAUNCH_VEL = 500.0      # минимальная скорость даже при коротком нажатии (~2.4 оборота)
+MAX_VEL = 1150.0            # максимальная скорость при полном заряде (~5.7 оборота)
+VEL_JITTER = 0.12           # случайный разброс скорости (±12%) для защиты от «заучивания»
 DECEL = 0.55                # плавное торможение после отпускания, 1/с
 STOP_VEL = 26.0             # порог, ниже которого дотягиваем ровно до центра сектора
 SKIP_VEL = 150.0            # скорость короткой «докрутки» на 1–2 сектора
@@ -571,24 +573,30 @@ def main():
                 pass
 
     def start_spin():
-        nonlocal spinning, stopped, skipping, target_angle
+        nonlocal spinning, stopped, skipping, target_angle, charge
         if not spinning and not coasting:
             spinning = True
             stopped = False
             skipping = False
             target_angle = None
-            play("spin", loops=-1)
+            charge = 0.0
 
     def release_spin():
-        nonlocal spinning, coasting
+        nonlocal spinning, coasting, vel, charge
         if spinning:
             spinning = False
             coasting = True
-            stop_sound("spin")
+            # Честный запуск: даже короткое нажатие даёт минимум ~2+ оборота
+            base_vel = MIN_LAUNCH_VEL + charge * (MAX_VEL - MIN_LAUNCH_VEL)
+            vel = base_vel * random.uniform(1.0 - VEL_JITTER, 1.0 + VEL_JITTER)
+            vel = max(MIN_LAUNCH_VEL * 0.92, min(MAX_VEL * 1.12, vel))
+            charge = 0.0
+            play("spin", loops=-1)
 
     # --- состояние ---------------------------------------------------------- #
     angle = 0.0
     vel = 0.0
+    charge = 0.0
     spinning = False
     mouse_spinning = False
     coasting = False
@@ -659,6 +667,7 @@ def main():
                         coasting = False
                         skipping = False
                         vel = 0.0
+                        charge = 0.0
                         stopped = True
                         target_angle = None
                         stop_sound("spin")
@@ -692,8 +701,7 @@ def main():
 
         # --- физика --------------------------------------------------------- #
         if spinning:
-            vel = min(vel + ACCEL * dt, MAX_VEL)
-            angle += vel * dt
+            charge = min(1.0, charge + CHARGE_RATE * dt)
         elif coasting:
             vel *= math.exp(-DECEL * dt)
             if target_angle is None:
@@ -762,7 +770,7 @@ def main():
                         play("ding")
 
         # тиканье при пересечении границы сектора (не чаще ~7 раз/с)
-        if (spinning or coasting) and SOUND_OK and not muted:
+        if coasting and SOUND_OK and not muted:
             cur_tick = int(angle / SECTOR_ANGLE)
             if cur_tick != last_sector_tick and now - tick_time > 0.14:
                 last_sector_tick = cur_tick
@@ -830,8 +838,8 @@ def main():
 
         # шкала силы раскрутки (во время удержания ПРОБЕЛа / ЛКМ)
         if spinning:
-            draw_power_bar(screen, vel / MAX_VEL)
-            pwr_lbl = f_small.render("Сила", True, (240, 235, 210))
+            draw_power_bar(screen, charge)
+            pwr_lbl = f_small.render("Сила: %d%%" % int(round(charge * 100)), True, (240, 235, 210))
             screen.blit(pwr_lbl, (36, SCREEN_H - 96))
 
         # конфетти и короткая вспышка экрана
