@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path assets/sounds | Out-Null
-          python -c "import main"
+          python -c "import main; res = main.ensure_sounds(); assert res, 'Не удалось сгенерировать звуки'"
 
       - name: Сборка exe
         shell: pwsh
