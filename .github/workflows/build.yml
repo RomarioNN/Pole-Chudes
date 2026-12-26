@@ -39,7 +39,7 @@ jobs:
       - name: Сборка exe
         shell: pwsh
         run: |
-          pyinstaller --onefile --windowed --name PoleChudes `
+          pyinstaller --onefile --windowed --name Поле_Чудес `
             --icon "assets/icon.ico" `
             --add-data "assets;assets" `
             --exclude-module tkinter --exclude-module PyQt5 --exclude-module matplotlib `
@@ -50,7 +50,7 @@ jobs:
         run: |
           $zipName = "PoleChudes-Win10-11-Portable.zip"
           if (Test-Path $zipName) { Remove-Item $zipName -Force }
-          Compress-Archive -Path "dist/PoleChudes.exe" -DestinationPath $zipName
+          Compress-Archive -Path "dist/Поле_Чудес.exe" -DestinationPath $zipName
 
       - name: Загрузка артефакта сборки
         uses: actions/upload-artifact@v4
