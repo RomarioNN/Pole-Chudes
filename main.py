@@ -496,7 +496,7 @@ def main():
 
     fullscreen = False
     display = pygame.display.set_mode((SCREEN_W, SCREEN_H))
-    pygame.display.set_caption("Поле Чудес — барабан")
+    pygame.display.set_caption("Поле Чудес")
     try:
         _icon_path = os.path.join(ASSETS, "icon.png")
         if not os.path.exists(_icon_path):
@@ -595,7 +595,7 @@ def main():
     skipping = False
     stopped = True
     target_angle = None
-    message = "Удерживайте ПРОБЕЛ или ЛКМ — раскрутить"
+    message = "Раскрутить ПРОБЕЛ или ЛКМ"
     used_special = set()
     last_sector_tick = -1
     tick_time = 0.0
@@ -805,14 +805,14 @@ def main():
             button.show_off = False
         button.draw(screen, used_special, img_lever_off, img_lever_on, now)
 
-        # верхняя полупрозрачная плашка (строго по ширине самого длинного сообщения)
-        bar = pygame.Rect((SCREEN_W - _bar_w) // 2, 68, _bar_w, 50)
+        # верхняя полупрозрачная плашка (строго по ширине самого длинного сообщения, чуть левее центра)
+        bar = pygame.Rect((SCREEN_W - _bar_w) // 2 - 22, 68, _bar_w, 50)
         bar_surf = pygame.Surface(bar.size, pygame.SRCALPHA)
         pygame.draw.rect(bar_surf, (18, 24, 44, 215), bar_surf.get_rect(), border_radius=14)
         pygame.draw.rect(bar_surf, (255, 224, 140, 130), bar_surf.get_rect(), width=1, border_radius=14)
         screen.blit(bar_surf, bar.topleft)
         status = f_status.render(message, True, (255, 255, 255))
-        screen.blit(status, status.get_rect(center=(SCREEN_W // 2, bar.centery)))
+        screen.blit(status, status.get_rect(center=bar.center))
 
         # иконка колокольчика (звук вкл/выкл) в самом правом верхнем углу
         draw_bell_icon(screen, mute_rect, muted=muted, hover=mute_rect.collidepoint(mpos))
